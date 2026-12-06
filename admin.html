@@ -67,16 +67,10 @@
     }
 
     @keyframes orbFloat {
-      0% {
-        transform: translate3d(0, 0, 0) scale(0.92);
-        opacity: 0;
-      }
+      0% { transform: translate3d(0, 0, 0) scale(0.92); opacity: 0; }
       18% { opacity: 0.7; }
       82% { opacity: 0.6; }
-      100% {
-        transform: translate3d(20px, -120vh, 0) scale(1.06);
-        opacity: 0;
-      }
+      100% { transform: translate3d(20px, -120vh, 0) scale(1.06); opacity: 0; }
     }
 
     .container {
@@ -156,6 +150,11 @@
       margin-top: 10px;
     }
 
+    .btn-brown:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
     .error-text {
       color: #8f2d22;
       font-size: 13px;
@@ -163,9 +162,7 @@
       display: none;
     }
 
-    #dashboardView {
-      display: none;
-    }
+    #dashboardView { display: none; }
 
     .top-bar {
       display: flex;
@@ -445,7 +442,7 @@
             <img id="bannerPreview" class="preview-banner" alt="Banner Preview">
             <label class="file-btn">
               เลือกรูปแบนเนอร์จากเครื่อง
-              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'bannerPreview', 'banner', 520)">
+              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'bannerPreview', 'banner', 600)">
             </label>
           </div>
         </div>
@@ -456,7 +453,7 @@
             <img id="profilePreview" class="preview-profile" alt="Profile Preview">
             <label class="file-btn">
               เลือกรูปโปรไฟล์จากเครื่อง
-              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'profilePreview', 'profile', 320)">
+              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'profilePreview', 'profile', 360)">
             </label>
           </div>
         </div>
@@ -487,11 +484,11 @@
         </div>
       </div>
 
-      <!-- 2. ไฮไลท์ 3 รายการ (เลือกรูปทีละหลายรูปได้ไม่จำกัด) -->
+      <!-- 2. ไฮไลท์ 3 รายการ (เพิ่มรูปได้ไม่จำกัด แยกเก็บเป็นรายรูป ไม่ชนลิมิต 1MB) -->
       <div class="panel-card">
         <div class="panel-title">จัดการไฮไลท์ 3 รายการ (ใส่รูปจากเครื่องได้ไม่จำกัด)</div>
         <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
-          กดปุ่ม + เลือกรูปจากโทรศัพท์ได้ทีละหลายรูปเลยค่ะ เพิ่มได้เรื่อยๆ ไม่ติดจำกัด
+          กดปุ่ม + เลือกรูปจากโทรศัพท์ได้ทีละหลายรูป เพิ่มได้ไม่จำกัดจำนวน ไม่ติดลิมิต 1,000 KB แล้วค่ะ
         </p>
 
         <div id="highlightsAdminBox"></div>
@@ -590,9 +587,12 @@
       statFollowers: "2.4k",
       statFollowing: "189",
       musicUrl: "https://file.garden/asG8Gt-rqWIpi3II/ssstik.io_1796544225701.mp3",
-      highlights: DEFAULT_HIGHLIGHTS.map(h => ({ ...h, stories: [...h.stories] })),
+      highlights: DEFAULT_HIGHLIGHTS.map(h => ({ ...h, stories: [] })),
       posts: [...DEFAULT_POSTS]
     };
+
+    // เก็บรายการสตอรี่แยกตามไฮไลท์: [{ id, image, order, isNew, deleted }]
+    let storyRecords = [[], [], []];
 
     window.onload = function() {
       if (sessionStorage.getItem('onlyjazz_admin_auth_v1') === 'true') {
@@ -625,20 +625,54 @@
       document.getElementById('loginView').style.display = 'none';
       document.getElementById('dashboardView').style.display = 'block';
 
+      storyRecords = [[], [], []];
+
       try {
         const doc = await db.collection("onlyjazz_app_v1").doc("profile_data").get();
         if (doc.exists) {
           const loaded = doc.data();
           siteData = { ...siteData, ...loaded };
           if (!Array.isArray(siteData.highlights) || siteData.highlights.length === 0) {
-            siteData.highlights = DEFAULT_HIGHLIGHTS.map(h => ({ ...h, stories: [...h.stories] }));
+            siteData.highlights = DEFAULT_HIGHLIGHTS.map(h => ({ ...h, stories: [] }));
           } else {
             siteData.highlights = siteData.highlights.slice(0, 3).map((hl, idx) => ({
               title: hl.title || DEFAULT_HIGHLIGHTS[idx]?.title || `review ♡ ${idx + 1}`,
               cover: normalizeMediaUrl(hl.cover) || DEFAULT_HIGHLIGHTS[idx]?.cover || '',
-              stories: Array.isArray(hl.stories) ? hl.stories : []
+              stories: []
             }));
           }
+        }
+
+        // โหลดสตอรี่แยกคอลเลกชัน (รองรับไม่จำกัดจำนวนรูป)
+        const storySnap = await db.collection("onlyjazz_stories_v1").get();
+        const grouped = [[], [], []];
+        storySnap.forEach(d => {
+          const rec = d.data();
+          const hIdx = Number(rec.hlIndex);
+          if (hIdx >= 0 && hIdx < 3 && rec.image) {
+            grouped[hIdx].push({
+              id: d.id,
+              image: rec.image,
+              order: Number(rec.order || 0),
+              isNew: false,
+              deleted: false
+            });
+          }
+        });
+        for (let i = 0; i < 3; i++) {
+          grouped[i].sort((a, b) => a.order - b.order);
+          if (grouped[i].length === 0 && Array.isArray(siteData.highlights[i]?.stories)) {
+            siteData.highlights[i].stories.forEach((imgUrl, sIdx) => {
+              grouped[i].push({
+                id: null,
+                image: imgUrl,
+                order: sIdx,
+                isNew: true,
+                deleted: false
+              });
+            });
+          }
+          storyRecords[i] = grouped[i];
         }
       } catch (err) {
         console.error(err);
@@ -673,19 +707,17 @@
         const card = document.createElement('div');
         card.className = 'hl-admin-card';
 
+        const activeStories = (storyRecords[hIdx] || []).filter(s => !s.deleted);
         let storiesHTML = '';
-        const currentCount = Array.isArray(hl.stories) ? hl.stories.length : 0;
 
-        if (hl.stories) {
-          hl.stories.forEach((stImg, sIdx) => {
-            storiesHTML += `
-              <div class="story-slot">
-                <img src="${normalizeMediaUrl(stImg)}">
-                <button class="del-story-btn" onclick="removeStoryImage(${hIdx}, ${sIdx})">x</button>
-              </div>
-            `;
-          });
-        }
+        activeStories.forEach((stRec, displayIdx) => {
+          storiesHTML += `
+            <div class="story-slot">
+              <img src="${normalizeMediaUrl(stRec.image)}">
+              <button class="del-story-btn" onclick="removeStoryImage(${hIdx}, ${displayIdx})">x</button>
+            </div>
+          `;
+        });
 
         const addBtnHTML = `
           <div class="story-slot" style="cursor: pointer;">
@@ -711,7 +743,7 @@
           </div>
 
           <div style="font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 10px;">
-            รูปในสตอรี่ (${currentCount} รูป - ไม่จำกัด):
+            รูปในสตอรี่ (${activeStories.length} รูป - ไม่จำกัด):
           </div>
           <div class="stories-grid">
             ${storiesHTML}
@@ -768,7 +800,7 @@
 
     async function handleImageFile(input, previewId, key, maxWidth) {
       if (input.files && input.files[0]) {
-        const base64 = await compressImageAsync(input.files[0], maxWidth, 0.65);
+        const base64 = await compressImageAsync(input.files[0], maxWidth, 0.72);
         siteData[key] = base64;
         const imgElem = document.getElementById(previewId);
         imgElem.src = base64;
@@ -779,7 +811,7 @@
 
     async function changeHlCover(input, hlIdx) {
       if (input.files && input.files[0]) {
-        const base64 = await compressImageAsync(input.files[0], 260, 0.62);
+        const base64 = await compressImageAsync(input.files[0], 320, 0.68);
         siteData.highlights[hlIdx].cover = base64;
         document.getElementById(`hlCoverPreview_${hlIdx}`).src = base64;
         input.value = '';
@@ -788,33 +820,38 @@
 
     async function addStoryImage(input, hlIdx) {
       if (input.files && input.files.length > 0) {
-        if (!siteData.highlights[hlIdx].stories) siteData.highlights[hlIdx].stories = [];
+        if (!Array.isArray(storyRecords[hlIdx])) storyRecords[hlIdx] = [];
+        const baseOrder = storyRecords[hlIdx].length;
         for (let i = 0; i < input.files.length; i++) {
-          const base64 = await compressImageAsync(input.files[i], 380, 0.56);
-          siteData.highlights[hlIdx].stories.push(base64);
+          const base64 = await compressImageAsync(input.files[i], 540, 0.68);
+          storyRecords[hlIdx].push({
+            id: null,
+            image: base64,
+            order: baseOrder + i,
+            isNew: true,
+            deleted: false
+          });
         }
         renderAdminPanels();
         input.value = '';
       }
     }
 
-    function removeStoryImage(hlIdx, storyIdx) {
-      siteData.highlights[hlIdx].stories.splice(storyIdx, 1);
+    function removeStoryImage(hlIdx, displayIdx) {
+      const activeList = storyRecords[hlIdx].filter(s => !s.deleted);
+      const target = activeList[displayIdx];
+      if (target) target.deleted = true;
       renderAdminPanels();
     }
 
     async function changePostImage(input, index) {
       if (input.files && input.files[0]) {
-        const base64 = await compressImageAsync(input.files[0], 380, 0.58);
+        const base64 = await compressImageAsync(input.files[0], 480, 0.68);
         if (!siteData.posts) siteData.posts = [...DEFAULT_POSTS];
         siteData.posts[index] = base64;
         document.getElementById(`postSlotImg_${index}`).src = base64;
         input.value = '';
       }
-    }
-
-    function estimatePayloadBytes(obj) {
-      return new Blob([JSON.stringify(obj)]).size;
     }
 
     async function saveAllToCloud() {
@@ -836,17 +873,62 @@
         }
       }
 
-      const payloadToSave = { ...siteData };
-      const bytes = estimatePayloadBytes(payloadToSave);
-      if (bytes > 950000) {
-        alert(`ขนาดรูปที่เพิ่มรวมกันใหญ่เกินลิมิตฐานข้อมูล (ประมาณ ${Math.round(bytes / 1024)} KB / เต็ม 1,000 KB) ลองลบรูปบางส่วนหรือเลือกรูปที่เล็กลงนะคับ`);
-        btn.disabled = false;
-        btn.textContent = 'บันทึกขึ้นระบบ (หน้าเว็บเปลี่ยนทันที)';
-        return;
-      }
-
       try {
-        await db.collection("onlyjazz_app_v1").doc("profile_data").set(payloadToSave);
+        // บันทึกข้อมูลหลักโดยไม่ยัดสตอรี่รวมกันในก้อนเดียว ทำให้เพิ่มรูปได้ไม่จำกัด
+        const mainPayload = {
+          banner: siteData.banner,
+          profile: siteData.profile,
+          storeName: siteData.storeName,
+          storeBio: siteData.storeBio,
+          statPosts: siteData.statPosts,
+          statFollowers: siteData.statFollowers,
+          statFollowing: siteData.statFollowing,
+          musicUrl: siteData.musicUrl,
+          highlights: siteData.highlights.slice(0, 3).map((hl, idx) => ({
+            title: hl.title || DEFAULT_HIGHLIGHTS[idx]?.title || `review ♡ ${idx + 1}`,
+            cover: hl.cover || DEFAULT_HIGHLIGHTS[idx]?.cover || '',
+            stories: []
+          })),
+          posts: siteData.posts || [...DEFAULT_POSTS]
+        };
+
+        await db.collection("onlyjazz_app_v1").doc("profile_data").set(mainPayload);
+
+        // จัดการสตอรี่แยกแต่ละรูปลงคอลเลกชัน onlyjazz_stories_v1
+        const storiesCol = db.collection("onlyjazz_stories_v1");
+        for (let hIdx = 0; hIdx < 3; hIdx++) {
+          const list = storyRecords[hIdx] || [];
+          let keepOrder = 0;
+          for (let sIdx = 0; sIdx < list.length; sIdx++) {
+            const item = list[sIdx];
+            if (item.deleted) {
+              if (item.id) {
+                await storiesCol.doc(item.id).delete();
+              }
+              continue;
+            }
+            if (item.isNew || !item.id) {
+              const ref = await storiesCol.add({
+                hlIndex: hIdx,
+                image: item.image,
+                order: keepOrder++,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+              });
+              item.id = ref.id;
+              item.isNew = false;
+              item.order = keepOrder - 1;
+            } else {
+              await storiesCol.doc(item.id).set({
+                hlIndex: hIdx,
+                image: item.image,
+                order: keepOrder++
+              }, { merge: true });
+              item.order = keepOrder - 1;
+            }
+          }
+          storyRecords[hIdx] = list.filter(x => !x.deleted);
+        }
+
         alert('บันทึกข้อมูล ไฮไลท์ และ 6 โพสต์ขึ้นระบบเรียบร้อยแล้วค่ะ');
       } catch (err) {
         console.error(err);
