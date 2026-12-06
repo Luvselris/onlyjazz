@@ -445,7 +445,7 @@
             <img id="bannerPreview" class="preview-banner" alt="Banner Preview">
             <label class="file-btn">
               เลือกรูปแบนเนอร์จากเครื่อง
-              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'bannerPreview', 'banner', 550)">
+              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'bannerPreview', 'banner', 520)">
             </label>
           </div>
         </div>
@@ -456,7 +456,7 @@
             <img id="profilePreview" class="preview-profile" alt="Profile Preview">
             <label class="file-btn">
               เลือกรูปโปรไฟล์จากเครื่อง
-              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'profilePreview', 'profile', 350)">
+              <input type="file" accept="image/*" style="display: none;" onchange="handleImageFile(this, 'profilePreview', 'profile', 320)">
             </label>
           </div>
         </div>
@@ -487,11 +487,11 @@
         </div>
       </div>
 
-      <!-- 2. ไฮไลท์ 3 รายการ (ใส่รูปได้ไม่จำกัด) -->
+      <!-- 2. ไฮไลท์ 3 รายการ (เลือกรูปทีละหลายรูปได้ไม่จำกัด) -->
       <div class="panel-card">
         <div class="panel-title">จัดการไฮไลท์ 3 รายการ (ใส่รูปจากเครื่องได้ไม่จำกัด)</div>
         <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
-          เปลี่ยนรูปปก ตั้งชื่อ และเลือกรูปสตอรี่จากโทรศัพท์ได้ไม่จำกัดจำนวนต่อหนึ่งไฮไลท์
+          กดปุ่ม + เลือกรูปจากโทรศัพท์ได้ทีละหลายรูปเลยค่ะ เพิ่มได้เรื่อยๆ ไม่ติดจำกัด
         </p>
 
         <div id="highlightsAdminBox"></div>
@@ -691,7 +691,7 @@
           <div class="story-slot" style="cursor: pointer;">
             <label style="cursor: pointer; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--title-color); font-weight: 700;">
               +
-              <input type="file" accept="image/*" style="display: none;" onchange="addStoryImage(this, ${hIdx})">
+              <input type="file" accept="image/*" multiple style="display: none;" onchange="addStoryImage(this, ${hIdx})">
             </label>
           </div>
         `;
@@ -741,57 +741,60 @@
       }
     }
 
-    function compressImage(file, maxWidth, quality, callback) {
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          callback(canvas.toDataURL('image/jpeg', quality));
+    function compressImageAsync(file, maxWidth, quality) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onload = function() {
+            const canvas = document.createElement('canvas');
+            let width = img.width;
+            let height = img.height;
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
         };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+        reader.readAsDataURL(file);
+      });
     }
 
-    function handleImageFile(input, previewId, key, maxWidth) {
+    async function handleImageFile(input, previewId, key, maxWidth) {
       if (input.files && input.files[0]) {
-        compressImage(input.files[0], maxWidth, 0.72, function(base64) {
-          siteData[key] = base64;
-          const imgElem = document.getElementById(previewId);
-          imgElem.src = base64;
-          imgElem.style.display = 'block';
-        });
+        const base64 = await compressImageAsync(input.files[0], maxWidth, 0.65);
+        siteData[key] = base64;
+        const imgElem = document.getElementById(previewId);
+        imgElem.src = base64;
+        imgElem.style.display = 'block';
+        input.value = '';
       }
     }
 
-    function changeHlCover(input, hlIdx) {
+    async function changeHlCover(input, hlIdx) {
       if (input.files && input.files[0]) {
-        compressImage(input.files[0], 350, 0.7, function(base64) {
-          siteData.highlights[hlIdx].cover = base64;
-          document.getElementById(`hlCoverPreview_${hlIdx}`).src = base64;
-        });
+        const base64 = await compressImageAsync(input.files[0], 260, 0.62);
+        siteData.highlights[hlIdx].cover = base64;
+        document.getElementById(`hlCoverPreview_${hlIdx}`).src = base64;
+        input.value = '';
       }
     }
 
-    function addStoryImage(input, hlIdx) {
-      if (input.files && input.files[0]) {
+    async function addStoryImage(input, hlIdx) {
+      if (input.files && input.files.length > 0) {
         if (!siteData.highlights[hlIdx].stories) siteData.highlights[hlIdx].stories = [];
-
-        compressImage(input.files[0], 500, 0.68, function(base64) {
+        for (let i = 0; i < input.files.length; i++) {
+          const base64 = await compressImageAsync(input.files[i], 380, 0.56);
           siteData.highlights[hlIdx].stories.push(base64);
-          renderAdminPanels();
-        });
+        }
+        renderAdminPanels();
+        input.value = '';
       }
     }
 
@@ -800,14 +803,18 @@
       renderAdminPanels();
     }
 
-    function changePostImage(input, index) {
+    async function changePostImage(input, index) {
       if (input.files && input.files[0]) {
-        compressImage(input.files[0], 500, 0.7, function(base64) {
-          if (!siteData.posts) siteData.posts = [...DEFAULT_POSTS];
-          siteData.posts[index] = base64;
-          document.getElementById(`postSlotImg_${index}`).src = base64;
-        });
+        const base64 = await compressImageAsync(input.files[0], 380, 0.58);
+        if (!siteData.posts) siteData.posts = [...DEFAULT_POSTS];
+        siteData.posts[index] = base64;
+        document.getElementById(`postSlotImg_${index}`).src = base64;
+        input.value = '';
       }
+    }
+
+    function estimatePayloadBytes(obj) {
+      return new Blob([JSON.stringify(obj)]).size;
     }
 
     async function saveAllToCloud() {
@@ -829,8 +836,17 @@
         }
       }
 
+      const payloadToSave = { ...siteData };
+      const bytes = estimatePayloadBytes(payloadToSave);
+      if (bytes > 950000) {
+        alert(`ขนาดรูปที่เพิ่มรวมกันใหญ่เกินลิมิตฐานข้อมูล (ประมาณ ${Math.round(bytes / 1024)} KB / เต็ม 1,000 KB) ลองลบรูปบางส่วนหรือเลือกรูปที่เล็กลงนะคับ`);
+        btn.disabled = false;
+        btn.textContent = 'บันทึกขึ้นระบบ (หน้าเว็บเปลี่ยนทันที)';
+        return;
+      }
+
       try {
-        await db.collection("onlyjazz_app_v1").doc("profile_data").set(siteData);
+        await db.collection("onlyjazz_app_v1").doc("profile_data").set(payloadToSave);
         alert('บันทึกข้อมูล ไฮไลท์ และ 6 โพสต์ขึ้นระบบเรียบร้อยแล้วค่ะ');
       } catch (err) {
         console.error(err);
