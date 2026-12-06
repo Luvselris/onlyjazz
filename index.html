@@ -30,7 +30,7 @@
       --glow-shadow: 0 12px 32px rgba(15, 8, 6, 0.45);
     }
 
-- {
+    * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -46,7 +46,6 @@
       position: relative;
     }
 
-    /* ฟองฟุ้งๆ กลมๆ ลอยนุ่มๆ */
     .floating-container {
       position: fixed;
       inset: 0;
@@ -68,20 +67,10 @@
     }
 
     @keyframes orbFloat {
-      0% {
-        transform: translate3d(0, 0, 0) scale(0.92);
-        opacity: 0;
-      }
-      18% {
-        opacity: 0.75;
-      }
-      82% {
-        opacity: 0.65;
-      }
-      100% {
-        transform: translate3d(24px, -120vh, 0) scale(1.08);
-        opacity: 0;
-      }
+      0% { transform: translate3d(0, 0, 0) scale(0.92); opacity: 0; }
+      18% { opacity: 0.75; }
+      82% { opacity: 0.65; }
+      100% { transform: translate3d(24px, -120vh, 0) scale(1.08); opacity: 0; }
     }
 
     .container {
@@ -265,9 +254,7 @@
       box-shadow: 0 4px 12px rgba(54, 34, 28, 0.22);
     }
 
-    .highlight-ring:hover {
-      transform: scale(1.06);
-    }
+    .highlight-ring:hover { transform: scale(1.06); }
 
     .highlight-thumb {
       width: 100%;
@@ -325,9 +312,7 @@
       transition: transform 0.25s ease;
     }
 
-    .post-item img:hover {
-      transform: scale(1.06);
-    }
+    .post-item img:hover { transform: scale(1.06); }
 
     .review-welcome-box {
       background: #ffffff;
@@ -357,9 +342,7 @@
       margin-bottom: 16px;
     }
 
-    .btn-add-review:active {
-      transform: scale(0.98);
-    }
+    .btn-add-review:active { transform: scale(0.98); }
 
     .reviews-list {
       display: flex;
@@ -422,9 +405,7 @@
       padding: 16px;
     }
 
-    .modal-overlay.active {
-      display: flex;
-    }
+    .modal-overlay.active { display: flex; }
 
     .modal-card {
       width: 100%;
@@ -516,9 +497,7 @@
       backdrop-filter: blur(8px);
     }
 
-    .story-modal.active {
-      display: flex;
-    }
+    .story-modal.active { display: flex; }
 
     .story-card {
       width: 100%;
@@ -839,10 +818,23 @@
       "https://www.dropbox.com/scl/fi/iwahpxj7q84nfszck4v4g/line_oa_chat_261206_145918.jpeg?rlkey=82ijmnbxo9j1qiuzsq1ztvurs&st=6hz1675r&raw=1"
     ];
 
-    let currentHighlights = DEFAULT_HIGHLIGHTS.map(h => ({ ...h, stories: [...h.stories] }));
+    let currentHighlights = DEFAULT_HIGHLIGHTS.map(h => ({ ...h, stories: [] }));
+    let splitStoriesByHl = [[], [], []];
     let currentPosts = [...DEFAULT_POSTS];
 
+    function mergeStoriesIntoHighlights() {
+      currentHighlights = currentHighlights.slice(0, 3).map((hl, idx) => {
+        const fromSub = splitStoriesByHl[idx] || [];
+        const fromMain = Array.isArray(hl.stories) ? hl.stories : [];
+        return {
+          ...hl,
+          stories: fromSub.length > 0 ? fromSub : fromMain
+        };
+      });
+    }
+
     function renderHighlights() {
+      mergeStoriesIntoHighlights();
       const container = document.getElementById('highlightsList');
       container.innerHTML = '';
       currentHighlights.slice(0, 3).forEach((hl, index) => {
@@ -1001,6 +993,25 @@
       if (doc.exists) {
         applySiteData(doc.data());
       }
+    });
+
+    db.collection("onlyjazz_stories_v1").onSnapshot(snap => {
+      const grouped = [[], [], []];
+      snap.forEach(d => {
+        const rec = d.data();
+        const hIdx = Number(rec.hlIndex);
+        if (hIdx >= 0 && hIdx < 3 && rec.image) {
+          grouped[hIdx].push({
+            image: rec.image,
+            order: Number(rec.order || 0)
+          });
+        }
+      });
+      for (let i = 0; i < 3; i++) {
+        grouped[i].sort((a, b) => a.order - b.order);
+        splitStoriesByHl[i] = grouped[i].map(x => x.image);
+      }
+      renderHighlights();
     });
 
     let currentRating = 5;
